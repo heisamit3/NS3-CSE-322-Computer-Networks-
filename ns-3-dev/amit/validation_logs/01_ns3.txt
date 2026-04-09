@@ -1,0 +1,51 @@
+[0/2] Re-checking globbed directories...
+[1/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-tdmt-ff-mac-scheduler.cc.o
+[2/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-tta-ff-mac-scheduler.cc.o
+[3/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-tdbet-ff-mac-scheduler.cc.o
+[4/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-secondary-cell-handover.cc.o
+[5/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-ue-phy.cc.o
+[6/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-primary-cell-change.cc.o
+[7/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-secondary-cell-selection.cc.o
+[8/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-epc-tft-classifier.cc.o
+[9/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-uplink-sinr.cc.o
+[10/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-asn1-encoding.cc.o
+[11/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-uplink-power-control.cc.o
+[12/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-antenna.cc.o
+[13/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-epc-e2e-data.cc.o
+[14/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-rlc-header.cc.o
+[15/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-handover-delay.cc.o
+[16/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-handover-failure.cc.o
+[17/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-tdtbfq-ff-mac-scheduler.cc.o
+[18/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-pss-ff-mac-scheduler.cc.o
+[19/615] Building CXX object src/lte/examples/CMakeFiles/lena-cc-helper.dir/lena-cc-helper.cc.o
+[20/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/test-lte-handover-target.cc.o
+[21/615] Linking CXX executable ../build/src/lte/examples/ns3-dev-lena-cc-helper-default
+[22/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-ue-measurements.cc.o
+[23/615] Building CXX object src/lte/CMakeFiles/lte-test.dir/test/lte-test-radio-link-failure.cc.o
+FAILED: src/lte/CMakeFiles/lte-test.dir/test/lte-test-radio-link-failure.cc.o 
+/usr/bin/c++ -DHAVE_BOOST -DHAVE_BOOST_UNITS -DHAVE_PACKET_H -DNS3_ASSERT_ENABLE -DNS3_BUILD_PROFILE_DEBUG -DNS3_LOG_ENABLE -DNS_TEST_SOURCEDIR=\"src/lte/test\" -DPROJECT_SOURCE_PATH=\"/home/heisamit/ns-3-dev\" -DRAW_SOCK_CREATOR=\"/home/heisamit/ns-3-dev/build/src/fd-net-device/ns3-dev-raw-sock-creator-default\" -DTAP_DEV_CREATOR=\"/home/heisamit/ns-3-dev/build/src/fd-net-device/ns3-dev-tap-device-creator-default\" -D__LINUX__ -Dlte_test_EXPORTS -I/home/heisamit/ns-3-dev/build/include -Os -g -DNDEBUG -fPIC   -fno-semantic-interposition -fdiagnostics-color=always -Wall -Wpedantic -std=c++23 -Winvalid-pch -include /home/heisamit/ns-3-dev/cmake-cache/CMakeFiles/stdlib_pch-default.dir/cmake_pch.hxx -MD -MT src/lte/CMakeFiles/lte-test.dir/test/lte-test-radio-link-failure.cc.o -MF src/lte/CMakeFiles/lte-test.dir/test/lte-test-radio-link-failure.cc.o.d -o src/lte/CMakeFiles/lte-test.dir/test/lte-test-radio-link-failure.cc.o -c /home/heisamit/ns-3-dev/src/lte/test/lte-test-radio-link-failure.cc
+c++: fatal error: Killed signal terminated program cc1plus
+compilation terminated.
+ninja: build stopped: interrupted by user.
+Traceback (most recent call last):
+  File "/home/heisamit/ns-3-dev/./ns3", line 2163, in <module>
+    main()
+  File "/home/heisamit/ns-3-dev/./ns3", line 2125, in main
+    build_step(
+  File "/home/heisamit/ns-3-dev/./ns3", line 1354, in build_step
+    cmake_build(
+  File "/home/heisamit/ns-3-dev/./ns3", line 1188, in cmake_build
+    ret = subprocess.run(
+  File "/usr/lib/python3.10/subprocess.py", line 505, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+  File "/usr/lib/python3.10/subprocess.py", line 1146, in communicate
+    self.wait()
+  File "/usr/lib/python3.10/subprocess.py", line 1209, in wait
+    return self._wait(timeout=timeout)
+  File "/usr/lib/python3.10/subprocess.py", line 1959, in _wait
+    (pid, sts) = self._try_wait(0)
+  File "/usr/lib/python3.10/subprocess.py", line 1917, in _try_wait
+    (pid, sts) = os.waitpid(self.pid, wait_flags)
+KeyboardInterrupt
+Finished executing the following commands:
+/usr/bin/cmake --build /home/heisamit/ns-3-dev/cmake-cache -j 11

@@ -1,0 +1,8 @@
+=== Latency Results: ns3::TcpDcVegas ===
+Mouse completions: 6
+Mouse p50 (ms): 0.54244
+Mouse p95 (ms): 0.553404
+Elephant mean throughput: 963.836 Mbps
+Elephant std deviation:   0.567941 Mbps
+Mouse times  -> amit/mouse_dcvegas_adaptive.dat
+Elephant tp  -> amit/elephant_dcvegas_adaptive.dat

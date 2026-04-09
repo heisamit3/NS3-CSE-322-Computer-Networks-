@@ -1,0 +1,10 @@
+[0/2] Re-checking globbed directories...
+ninja: no work to do.
+[0/2] Re-checking globbed directories...
+ninja: no work to do.
+[0/2] Re-checking globbed directories...
+ninja: no work to do.
+Finished executing the following commands:
+/usr/bin/cmake --build /home/heisamit/ns-3-dev/cmake-cache -j 1 --target scratch_dcvegas-fairness
+/usr/bin/cmake --build /home/heisamit/ns-3-dev/cmake-cache -j 1 --target scratch_dcvegas-latency
+/usr/bin/cmake --build /home/heisamit/ns-3-dev/cmake-cache -j 1 --target scratch_dcvegas-test

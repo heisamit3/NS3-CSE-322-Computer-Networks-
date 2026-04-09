@@ -1,0 +1,34 @@
+for build------------>
+
+cd cmake-cache
+ninja -j2
+
+for run---------------->
+
+cd ~/ns-3-dev
+./ns3 run scratch/dcvegas-test
+
+for clean incast output (numeric line only)---------------->
+
+./ns3 run "scratch/dcvegas-incast --nSenders=20 --tcpVariant=ns3::TcpDcVegas" | tail -n 1
+./ns3 run "scratch/dcvegas-incast --nSenders=20 --tcpVariant=ns3::TcpNewReno" | tail -n 1
+./ns3 run "scratch/dcvegas-incast --nSenders=20 --tcpVariant=ns3::TcpVegas" | tail -n 1
+
+run full phase2 sweep---------------->
+
+bash amit/run-phase2.sh
+
+
+-----
+
+
+# 1. Check min/max cwnd
+awk 'NR>1 {if ($2+0 > max) max=$2; if (min=="" || $2+0 < min) min=$2} END {print "min=" min " max=" max}' dcvegas-cwnd.dat
+
+# 2. Check drops still exist
+awk 'NR>1 {if ($2+0 < prev+0) print NR, $0; prev=$2}' dcvegas-cwnd.dat | head -10
+
+# 3. Check adaptive params are changing
+NS_LOG="TcpDcVegas=debug|prefix_time" ./ns3 run scratch/dcvegas-test 2>&1 | grep "AdaptiveParams" | head -20
+
+

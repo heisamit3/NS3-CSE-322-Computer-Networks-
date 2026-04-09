@@ -1,0 +1,8 @@
+=== Latency Results: ns3::TcpNewReno ===
+Mouse completions: 6
+Mouse p50 (ms): 1.8128
+Mouse p95 (ms): 1.82336
+Elephant mean throughput: 952.689 Mbps
+Elephant std deviation:   0.540018 Mbps
+Mouse times  -> amit/mouse_newreno.dat
+Elephant tp  -> amit/elephant_newreno.dat

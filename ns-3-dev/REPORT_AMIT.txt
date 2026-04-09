@@ -1,0 +1,251 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{setspace}
+\usepackage{hyperref}
+
+\setstretch{1.15}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+% =========================
+% Title Page
+% =========================
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+
+{\Large CSE 322 -- Computer Networks Sessional\par}
+\vspace{0.3cm}
+{\large Department of Computer Science and Engineering\par}
+{\large Bangladesh University of Engineering and Technology\par}
+
+\vspace{2.0cm}
+{\Huge \textbf{TCP DC-Vegas}\par}
+\vspace{0.4cm}
+{\LARGE Implementation, Adaptive Modification, and Evaluation in ns-3\par}
+
+\vspace{2.2cm}
+{\large Submitted by\par}
+\vspace{0.2cm}
+{\Large Your Name\par}
+{\large Roll: Your Roll\par}
+
+\vspace{1.0cm}
+{\large Supervisor\par}
+{\large Your Supervisor Name\par}
+{\large Department of CSE, BUET\par}
+
+\vfill
+{\large Simulator: ns-3\par}
+{\large Date: \today\par}
+
+\end{titlepage}
+
+% =========================
+% 1. Introduction
+% =========================
+\section{Introduction}
+DC-Vegas is a delay-aware TCP variant for datacenter-like workloads where queue buildup and short-flow latency are critical.  
+In this project, TCP DC-Vegas was implemented and evaluated in ns-3 with two modes:
+
+\begin{itemize}
+\item Fixed mode (base paper-style behavior)
+\item Adaptive mode (our modification)
+\end{itemize}
+
+The adaptive mode updates control parameters during runtime based on window-level measurements and BDP-oriented estimation.  
+The objective is to keep fixed mode unchanged while improving control responsiveness under varying load.
+
+% =========================
+% 2. Base DC-Vegas
+% =========================
+\section{Base TCP DC-Vegas}
+\subsection{Core queue signal}
+For each ACK window, virtual queue estimate is computed as:
+\[
+q = \frac{W}{RTT}(RTT - RTT_{\min})
+\]
+where \(W\) is current congestion window in packets.
+
+A sample is treated as congested if \(q > K_{dcv}\).  
+Let the fraction of congested samples in a window be:
+\[
+F_{dcv} = \frac{N_{\text{congested}}}{N_{\text{total}}}
+\]
+
+\subsection{Alpha update and cwnd reaction}
+DC-Vegas uses an EMA:
+\[
+\alpha \leftarrow (1-g)\alpha + gF_{dcv}
+\]
+
+Window adjustment applies proportional decrease when congestion exists:
+\[
+W \leftarrow W\left(1-\frac{\alpha}{2}\right)
+\]
+
+These equations are preserved in fixed mode with constant \(K_{dcv}\) and \(g\).
+
+% =========================
+% 3. Proposed Modification
+% =========================
+\section{Proposed Adaptive Modification}
+\subsection{What was modified}
+The following adaptive behavior was added while preserving fixed mode:
+
+\begin{enumerate}
+\item Adaptive parameter update using real-time BDP-oriented estimation.
+\item Delay sensor in ACK path using \(q = \frac{W}{RTT}(RTT-RTT_{\min})\).
+\item Window-level fractional congestion \(F_{dcv}\) tracking.
+\item EMA update of \(\alpha\) with runtime \(g\).
+\item Proportional decrease \(W = W(1-\alpha/2)\) using updated \(\alpha\).
+\end{enumerate}
+
+\subsection{Design constraint}
+Fixed mode remains untouched in behavior and uses fixed \(K_{dcv}\), \(g\).  
+Adaptive mode only changes runtime parameter selection and keeps the same control structure.
+
+% =========================
+% 4. ns-3 Simulation Setup
+% =========================
+\section{Simulation Setup}
+\subsection{Topologies and workloads}
+Four scenario programs were used:
+
+\begin{itemize}
+\item Single-flow cwnd behavior
+\item Incast throughput versus sender count
+\item Mouse-flow completion and elephant throughput
+\item Multi-flow fairness over time
+\end{itemize}
+
+\subsection{Datacenter-style network settings}
+The testbed emulates datacenter pressure using fast access links and a shared bottleneck.
+
+\begin{table}[H]
+\centering
+\caption{Main simulation parameters}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Access link rate/delay & 10 Gbps / 1 us \\
+Bottleneck rate/delay & 1 Gbps / 50 us (scenario dependent where noted) \\
+Queue style & DropTail (small bottleneck queues in stress cases) \\
+TCP segment size & 1448 bytes \\
+Timestamp & Enabled \\
+Compared variants & DC-Vegas Fixed, DC-Vegas Adaptive, NewReno, Vegas \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =========================
+% 5. Results
+% =========================
+\section{Results and Discussion}
+
+\subsection{Single-flow cwnd dynamics}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{graphs1/dcvegas_cwnd_comparison.png}
+\caption{Single-flow cwnd comparison}
+\end{figure}
+
+The fixed and adaptive DC-Vegas curves remain controlled compared to NewReno oscillation scale.  
+Adaptive mode shifts operating response while preserving stable behavior.
+
+\subsection{Incast throughput}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{graphs1/incast_throughput_comparison.png}
+\caption{Incast throughput vs number of senders}
+\end{figure}
+
+This compares scalability under synchronized many-to-one traffic.  
+Adaptive and fixed DC-Vegas are evaluated against NewReno and Vegas under the same bottleneck conditions.
+
+\subsection{Mouse flow completion}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{graphs1/mouse_completion_comparison.png}
+\caption{Mouse completion (p50/p95)}
+\end{figure}
+
+Short-flow latency is summarized through median and tail completion metrics, highlighting delay control behavior.
+
+\subsection{Elephant throughput}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{graphs1/elephant_throughput_comparison.png}
+\caption{Elephant throughput comparison}
+\end{figure}
+
+This verifies long-flow throughput is maintained while optimizing delay-sensitive behavior.
+
+\subsection{Adaptive internal signals}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{graphs1/adaptive_kdcv_over_time.png}
+\caption{\(k_{dcv}\) over windows}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{graphs1/adaptive_g_over_time.png}
+\caption{\(g\) over windows}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{graphs1/adaptive_alpha_over_time.png}
+\caption{\(\alpha\) over windows}
+\end{subfigure}
+\caption{Adaptive runtime internals}
+\end{figure}
+
+These plots confirm that adaptive mode updates internal parameters over completed windows and feeds them into control decisions.
+
+% Optional supplementary figures (uncomment if needed)
+% \subsection{Supplementary}
+% \begin{figure}[H]
+% \centering
+% \includegraphics[width=0.88\textwidth]{graphs1/mouse_completion_cdf.png}
+% \caption{Mouse completion CDF}
+% \end{figure}
+%
+% \begin{figure}[H]
+% \centering
+% \includegraphics[width=0.88\textwidth]{graphs1/fairness_comparison.png}
+% \caption{Fairness comparison}
+% \end{figure}
+
+% =========================
+% 6. Conclusion
+% =========================
+\section{Conclusion}
+This project implemented and evaluated TCP DC-Vegas in ns-3 with both fixed and adaptive modes.  
+The adaptive extension preserves the base control structure and fixed-mode compatibility, while introducing runtime parameter tuning linked to window-level congestion sensing.  
+The presented results cover behavior-level dynamics, incast stress, latency-sensitive traffic, throughput stability, and internal adaptive state evolution.
+
+% =========================
+% References
+% =========================
+\begin{thebibliography}{9}
+\bibitem{dcvegas}
+DC-Vegas paper (JCNA source used in this project), local project reference text: DC-Vegas\_JCNA.
+\bibitem{ns3}
+The ns-3 Network Simulator, \url{https://www.nsnam.org/}
+\end{thebibliography}
+
+\end{document}

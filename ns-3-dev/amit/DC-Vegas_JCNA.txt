@@ -1,0 +1,1652 @@
+Journal of Network
+and Computer
+Applications
+Journal of Network and Computer Applications 00 (2014) 1–17
+
+DC-Vegas: A delay-based TCP congestion control algorithm for
+datacenter applications
+Jingyuan Wanga,1 , Jiangtao Wenb , Chao Li, Zhang Xionga , Yuxing Huanc
+a School of Computer Science and Engineering, Beihang University, Beijing, 100191 China
+b Department of Computer Science, Tsinghua University, Beijing, 100084 China
+c TCPEngines Inc., Santa Clara, CA 95054 US
+
+Abstract
+TCP congestion control in datacenter networks is very different from in traditional network environments. Datacenter applications require TCP to provide soft real-time latency and have the ability to avoid incast throughput collapses. To meet the special
+requirements of datacenter congestion control, numerous solutions have been proposed, such as DCTCP, D2 TCP, D3 , and so on.
+However, several deployment drawbacks, including significant modifications to switch hardware, the Operating System protocol
+stack, and/or upper-layer applications, as well as switch ECN requirements, which are not always available in already existing
+datacenters, limit deployment of these solutions. To address these deployment problems, in this paper, we proposed a delay-based
+TCP algorithm for datacenter congestion control, namely DC-Vegas. DC-Vegas combines the performance advantages of DCTCP
+with the deployment advantages of delay-based TCP Vegas. DC-Vegas can meet both soft real-time and incast avoidance requirements of datacenters, requiring minimal deployment modification to existing datacenter hardware/software (with only sender-side
+update and without ECN requirements). Experimental results obtained using the real datacenter test bed and an ns-2 simulator
+demonstrate that DC-Vegas has similar performance with the state-of-the-art Data Center TCP algorithm.
+c 2014 Published by Elsevier Ltd.
+Keywords: TCP, Congestion control, Datacenter, Deployment cost
+
+1. Introduction
+Traditional TCP congestion control algorithms designed for the Internet environments have encountered many
+problems in datacenter networks. One problem is introduced by Online Data Intensive (OLDI) applications [1],
+such as web search and social network services, which operate under “soft” real-time constraints so that any need
+for transmission latency in datacenters is as minimal as possible [2, 3, 4]. The other problem is TCP throughput
+collapse caused by a special network scenario in datacenters, namely incast. Incast collapse occurs when multiple
+servers synchronously send small data blocks to a single client, then all wait until all data blocks from all servers are
+received. TCP flows in incast scenarios may suffer serious throughput losses [5]. To address the soft real-time and
+incast problems, many improved solutions have been proposed, including fine-grained retransmissions [6], ECN* [7],
+and ICTCP [8] for mitigating the TCP incast problem, HULL [3], D3 [2], Detail [9], and PDQ [10] for reducing low
+transmission latency, as well as DCTCP [11], D2 TCP [12], and L2 DCT [13] for both latency reduction and incast
+avoidance.
+1 Corresponding author, Email: jywang@buaa.edu.cn
+
+1
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+2
+
+Although these solutions achieved excellent performance in laboratorial datacenter networks, there still exist some
+deployment barriers when adopting them in “existing” datacenters that were already built all over the world. For
+solutions such as D3 and PDQ that are based on custom network protocols and not compatible with TCP, all TCPbased application layer software must be replaced, which is impractical in many commercial systems. Algorithms
+such as DCTCP, etc. that rely on ECN (Explicit Congestion Notification) marking for congestion detection, on the
+other hand, will require ECN support in all switches, a capability which is not universally available even today,
+especially for switches already deployed in existing datacenters [14]. In addition, many solutions require significant
+modifications to network hardware and/or the OS protocol stack; some even require custom ASICs. For a datacenter
+containing tens of thousands of computers servicing millions of users, large-scale hardware and system updates will
+inevitably incur extremely high cost. Therefore, these existing solutions are very promising for new datacenters that
+will be built in the future but, for the many datacenters that already exist, they are not suitable. It is high desirable
+to design an algorithm that is high-performance, TCP compatible and can be deployed with low deployment cost for
+very large numbers of existing datacenters.
+In this paper, we propose a high-performance and low-deployment-cost datacenter TCP algorithm named DCVegas. DC-Vegas was inspired by an analysis of queue length distribution of delay-based TCP in datacenter networks.
+The analysis revealed why the delay-based TCP Vegas [15] algorithm performs well for reducing transmission latency
+but poorly in incast scenarios. Based on this insight, we improved the algorithm of TCP Vegas using the congestion
+avoidance mechanism of DCTCP, which is an efficient ECN-based datacenter TCP algorithm. The improved DCVegas algorithm combines the low-cost deployment advantage of TCP Vegas and the excellent performance of DCTCP
+in datacenters. We deployed DC-Vegas in a test bed at a production datacenter. The deployment only needed to
+update TCP senders and did not require ECN support, application software and/or network equipment modifications.
+Experiments using the datacenter test bed show that DC-Vegas 1) reduces network queuing delays by two orders of
+magnitude and reduces the deadlines missed rate of OLDI applications by 80%; 2) significantly avoids throughput
+collapse in incast; and 3) maintains graceful fairness and convergence. The ns-2 simulation experiments show that the
+performance of DC-Vegas is similar to that of DCTCP.
+The rest of this paper is organized as follows. Section 2 presents a discussion of the challenges of TCP congestion
+control in datacenter networks. Section 3 analyzes why delay-based TCP Vegas performs well for reducing latency
+but poorly in incast scenarios. Section 4 describes the algorithm detail of DC-Vegas and presents some analysis.
+Experimental results are presented in Sections 5 and 6. The conclusions of this paper are given in Section 8.
+2. TCP for datacenters
+2.1. Challenges in OLDI applications
+OLDI is an important application pattern widely adopted by production datacenters. Many popular applications,
+such as search engines and social networking, are typical OLDI applications. In OLDI applications, users send
+requests to the datacenter-based backend system via browsers and expect quasi-real-time responses. When a request
+is received, backend systems aggregate a large amount of data that are stored on many computers to compute responses
+and send responses back to users as soon as possible. Usually, OLDI systems adopt tree-based structures so that user
+requests can be partitioned and forwarded to servers layer by layer, and responses from the servers are aggregated
+layer by layer in the reverse direction. This partition/aggregate structure allows for user requests to be processed in
+parallel, but at the same time introducing significant challenges for TCP congestion control.
+The first challenge is the quasi-real-time response time requirement. To reduce user wait times, communication
+latency in datacenters must be as low as possible. Generally, in a tree-based partition/aggregate system, the parent
+node of each layer assigns its leaf nodes a deadline [11, 12, 2]. Responses from leaf nodes that miss their deadlines are
+ignored. Typically, the expected response time for an OLDI application backend is 200–300ms, while the time budget
+for each layer should not exceed 10–50ms [2]. In contrast, traditional TCP algorithms often achieve high bandwidth
+utilization at the expense of buffering and long latency. The queuing delay for each layer caused by traditional TCP
+can reach 100ms.
+The second challenge of TCP in datacenters is incast collapse, which occurs when a group of leaf nodes in the
+partition/aggregate structure simultaneously send small data blocks to their parent node by using TCP flows, and all
+the leaf nodes pause until all data blocks are received [5, 16]. The simultaneous arrival of a large number of packets
+2
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+1
+
+2
+
+Throughput (Gbps)
+
+10
+Delay (ms)
+
+3
+
+TCP Vegas TCP Reno
+
+0
+
+10
+
+0
+
+20
+
+Time (seconds)
+
+0.8
+
+0.4
+0.2 Reno
+0
+
+40
+
+Vegas
+
+0.6
+
+10
+
+20
+
+30
+
+40
+
+Number of senders in parallel
+
+(a) Queuing delay
+
+(b) The incast scenario
+
+Figure 1. TCP Vegas in datacenter networks
+
+may overflow switch buffers, causing bursts of packet losses and TCP timeout waits, which in turn lead to throughput
+idling and severe bandwidth utilization degradation for the application layer.
+2.2. End-to-end congestion detection
+Congestion detection mechanism is an important module of TCP algorithms [17]. The most widely used congestion detection mechanism is loss-based detection, which is adopted by many popular TCP algorithms such as TCP
+Reno [18] and CUBIC [19]. Loss-based TCP uses packet loss as a symptom of network congestion. Because packet losses occur only after packet queues have built up, loss-based TCP in datacenters always introduces very long
+queuing delay, and therefore causes degradation of user experience.
+An alternative to loss-based detection is ECN (Explicit Congestion Notification). ECN-enabled switches and
+routers can notify TCP senders of congestion by marking the ECN bit of IP headers when their buffer queues are
+longer than a threshold. ECN-based congestion detection is widely used in datacenter TCP solutions such as DCTCP,
+ECN*, and D2 TCP. However, ECN is not universally supported by datacenter hardware, especially in datacenters
+currently in operation. As reported in [14], “finding a switch that supports ECN proved surprisingly difficult. There
+are chipsets that natively support ECN in hardware, but the software available from vendors that uses these chipsets
+did not have the knobs to enable ECN.” Switch and router software is usually stored as firmware, whose updating
+is entirely separate from OS kernel updating of virtual-machine-based hosts in datacenters. Large scale switch and
+router hardware/firmware updating in datacenters is extremely costly.
+Yet another alternative detection mechanism is delay-based detection, which uses end-to-end queuing delay as
+an indication of network congestion. A typical delay-based TCP algorithm is TCP Vegas [15]. Because delay-based
+TCPs aim at keeping packet queue length in network buffers under a reasonable level, queuing delay of delay-base TCP
+is usually shorter than loss-based algorithms. Moreover, delay-based TCPs can proactively reduce their throughput
+before packet losses appear; therefore, they have potential to mitigate the TCP incast problem. C. Lee et al. in [4]
+discussed the lower latency advantages of delay-based TCP in datacenters. ICTCP uses a delay-based algorithm on
+the client side to avoid incast collapses occurring in the last hop of networks. However, existing delay-based TCP
+algorithms cannot meet both the low latency and incast avoidance requirements of datacenters.
+3. Delay-based TCP in datacenters
+3.1. Performance of TCP Vegas in datacenters
+In this section, we use TCP Vegas as a representative of delay-based TCP algorithms to analyze its performance
+in datacenter networks. We conducted two sets of experiments on a production datacenter of the Computer Network
+Information Center (CNIC) 2 in the Chinese Academy of Sciences. First, we investigated queuing delay of TCP
+Vegas in the datacenter. We let ten long-term TCP flows pass between two hosts that were connected by 1 Gbps
+links in the datacenter. According to [11], the typical number of concurrent long-term TCP connections in datacenters
+2 http://english.cnic.cas.cn/
+
+3
+
+8
+
+The Internet
+
+6
+4
+2
+0
+0
+
+500
+
+Sample #
+(a) The Internet
+
+1000
+
+Normalized queue length
+
+Normalized queue length
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+1.5
+
+4
+
+Datacenter
+
+1
+
+0
+
+500
+
+Sample #
+
+1000
+
+(b) datacenter networks
+
+Figure 2. Queuing length variation
+
+is four; therefore, ten flows represented a fairly crowded setting. Figure 1(a) plots the RTT (Round-Trip Time)
+variations between the hosts when TCP Vegas and TCP Reno algorithms were respectively used. As shown in the
+figure, the queuing delay of TCP Vegas was far smaller (by approximately two orders of magnitude) than that of
+the loss-based TCP Reno algorithm. Second, we investigated the performance of TCP Vegas in an incast scenario.
+We used 47 hosts connected by a 1 Gbps switch, where one host was designated the receiver, and the others were
+used as senders. A subset of the senders simultaneously and repeatedly sent 128 KB data blocks to the receiver.
+Figure 1(b) shows aggregated throughput of the senders. Regardless of whether TCP Vegas or Reno was used, the
+throughput of the senders collapsed when the number of senders exceeded a threshold; this is a typical TCP incast
+collapse phenomenon. The threshold for TCP Vegas was the small value of 20, slightly bigger than TCP Reno and
+not satisfactory in datacenter applications. The two experiments on TCP Vegas in datacenter networks demonstrated
+that the TCP Vegas algorithm is promising for latency-sensitive datacenter applications, but performs poorly in incast
+scenarios.
+3.2. Analysis of TCP Vegas in datacenters
+TCP Vegas uses end-to-end queue length samples to detect congestion. In each RTT, TCP Vegas estimates current
+queue length as
+w
+q=
+(1)
+· (RT T − RT T min ) ,
+RT T
+where w is size of the congestion control window, RT T is the sampled RTT, and RT T min is the minimum observed
+RTT, which is used as an estimate of network propagation delay. TCP Vegas adjusts the window size in each RTT by
+comparing q with a threshold Kv . If q > Kv , TCP Vegas considers the network congested and reduces the window
+but instead increases the window if q < Kv . In other words, TCP Vegas uses a binary decision to detect network
+congestion.
+The binary congestion detection of TCP Vegas works well for traffic on the Internet but not for datacenter networks
+because network queue behaviors on the Internet are very different from those in datacenter networks. Figure 2 shows
+network buffer queue fluctuation of datacenter networks and the Internet. Datacenter queue fluctuation is observed
+between two servers of the CNIC datacenter using 10 TCP Vegas flows, and the Internet queue fluctuation is observed
+from an Amazona EC2 server to a computer in our laboratory. For the sake of comparison, we normalize the queue
+length samples using Pi=SQQs /S , i.e., the ratio between the current queue sample Q s and the average of all such values
+( i=1 i )
+of S samples. The value of S is 200,000 in our experiments, among which 1000 samples are plotted in Figure 2.
+As shown in the figures 2(a), there are many impulses in the Internet queue fluctuation. A probable cause of these
+impulses is network congestion; if so, TCP Vegas can easily distinguish them from non-congestion network states
+by using simple binary quantization. On other hand, the queue length variation of the datacenter, which is shown in
+Figure 2(b), is very uniform. It is very difficult to detect congestion in this type of queue for the binary detection of
+TCP Vegas.
+To analyze the congestion detection of TCP Vegas in depth, we adopt a Hidden Markov Model (HMM) [20] with
+Gaussian observations to model TCP congestion detection systems. As illustrated in Figure 3, a network has two
+(hidden) states, the congestion state S c and the non-congestion state S n ; the observable network buffer queue length
+4
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+Network queue length
+
+5
+
+Queue length samples
+
+Observation
+
+Congestion detection
+
+Sc
+
+Hidden
+states
+
+Sn
+
+Network congestion states
+
+Real network states
+
+Figure 3. HMM in TCP congestion detection
+
+10
+
+0.4
+
+5
+0
+0
+
+0.2
+2
+
+4
+
+6
+
+8
+
+Normalized queue length
+(a) The Internet
+
+0
+
+PDF of samples (%)
+
+15
+
+20
+
+8
+
+Congestion
+Non−congestion
+6
+Mixture
+Samples
+
+15
+10
+
+4
+
+5
+
+2
+
+0
+0.5
+
+1
+
+PDF of HMM (%)
+
+0.8
+
+Congestion
+Non−congestion
+0.6
+Mixture
+Samples
+
+PDF of HMM (%)
+
+PDF of samples (%)
+
+20
+
+0
+1.5
+
+Normalized queue length
+(b) datacenter networks
+
+Figure 4. PDF of queuing length and HMM
+
+of the congestion and non-congestion states are Qc and Qn , respectively. For the sake of modeling, we assume that
+Qc ∼ Nc (µc , σ2c ) and Qn ∼ Nn (µn , σ2n ) follow a Gaussian distribution and that the queue length observation of the
+hidden states follows a Gaussian mixture distribution kc Nc + kn Nn .
+We use the Baum-Welch algorithm [21] to calculate parameters of the HMM, and use the queue fluctuation data
+in Figure 2 as the training data. The PDF of learned Nc , Nn , and the queue fluctuation data are shown in Figure 4.
+As shown in the figures, the distribution of the Internet queue has a long tail that is covered mostly by Nc , indicating
+the queue fluctuation impulses of the Internet, which correspond to the PDF long tail, are indeed caused by network
+congestion. Except for the long tail, the queue length distribution lies under Nn and is highly concentrated. For the
+queue distribution of the Internet, threshold-based binary decisions can easily cut off the network congestion-caused
+long tail, so the congestion detection of TCP Vegas is reasonable for the Internet traffic. On the other hand, for the
+datacenter network, the distribution shown in Figure 4(b) is much more uniform. Nc and Nn are significantly mixed,
+making it very difficult to distinguish congestion states from non-congestion states if using only a binary decision.
+We further model the TCP Vegas algorithm using the Hidden Markov Model framework. For the HMM illustrated in Figure 3, the congestion detection of a TCP algorithm can be modeled as “decoding” the sequence
+P = {pc (1), . . . , pc (i)} using the given observation sequence O = {Qc (1), . . . , Qc (i)}, where Q(i) is the ith sample
+of the network queue length, and pc (i) is the probability that the network is in S c for Q(i). Thus, for a network
+containing M TCP Vegas flows, the congestion detection model is
+Input :
+Ouput :
+
+Iv = {qm (1), . . . , qm (i), . . .},
+
+
+qm (i) > Kv ,
+ 1,
+pvc (i) = 
+ 0,
+qm (i) ≤ Kv ,
+
+(2)
+
+where qm is the queue length sample of the TCP Vegas flow m. We assume qm (i) = Q(i)/M + ǫ m (i), where ǫ m (i) is
+PM m
+a random signal and m=1
+ǫ (i) = 0. We compare performance of model (2) with the Viterbi algorithm, an optimal
+HMM decoding algorithm, to evaluate the congestion detection of TCP Vegas. For the i-th input qm (i), we note that
+5
+
+0.6
+Vegas (DCN)
+Vegas (Internet)
+DCTCP (DCN)
+DC−Vegas(DCN)
+
+0.4
+0.2
+0
+
+2
+
+4
+
+6
+Flows #
+
+8
+
+10
+
+False detection rate
+
+False detection rate
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+0.04
+
+6
+
+Vegas (DCN)
+Vegas (Internet)
+DCTCP (DCN)
+DC−Vegas(DCN)
+
+0.03
+0.02
+0.01
+0
+
+(a) False non-congestion
+
+2
+
+4
+
+6
+Flows #
+
+8
+
+10
+
+(b) False congestion
+
+Figure 5. False congestion/non-congestion detection rate
+
+TCP Vegas detects a false congestion state when pvc (i) − pVc (i) > 0.5 and detects a false non-congested state when
+pVc (i) − pvc (i) > 0.5, i.e., leaks a congestion state, where pVc (i) is congestion probability determined by the Viterbi
+algorithm. The false congestion and non-congestion rates of TCP Vegas using the queue fluctuation data in Figure 2
+are shown in Figure 5. As shown in the figure, the false non-congestion rate of TCP Vegas in the datacenter networks
+reaches 60%, significantly higher than in the Internet. The high false non-congestion rate, i.e., high congestion leaking
+rate, is not a significant problem for long-term flows because they have enough time to collect more queue samples
+and re-detect network states, but is very fatal for short (e.g., lasting a few RTTs) and bursty data transmissions such
+as incast scenarios. Congestion leaking of many TCP senders can lead to serious network congestion and cause incast
+collapses. That is why TCP Vegas performs poorly in incast scenarios.
+3.3. Motivation for the DC-Vegas algorithm
+The congestion detection mechanism of the DC-Vegas algorithm was inspired by DCTCP. The DCTCP algorithm
+has three main components [11]: 1) ECN marking at the switch: the switch compares its packets queue length in
+buffers with a threshold Kdc and marks the ECN bit in IP packet headers if the queue length is greater than Kdc . 2)
+ECN-echo at the receiver: the ECN flags in packets are then copied by the DCTCP receiver to corresponding ACKs
+and echoed to the sender when packets carrying the ECN flag are received. 3) Congestion detection at the sender: the
+sender calculates the fraction of ACKed packets with marked ECN flags in a window, i.e.,
+Fdc :=
+
+# o f packets with ECN mark
+,
+T otal # o f packets in a window
+
+and filtered by an exponential moving average (EMA) filter to find
+αdc := (1 − g) × αdc + g × Fdc , 0 < g < 1.
+
+(3)
+
+Then, in each RTT, DCTCP increases the value of the congestion control window by one when Fdc = 0; otherwise,
+the window wdc is reduced to
+αdc
+.
+wdc := wdc − wdc ×
+2
+We also use the HMM defined in Section 3.2 to model DCTCP. The Fdc of DCTCP can be considered an approximation of Prob {Q( j) > Kdc , ∀ j}, where j ∈ is in the indices set of all Q( j) in the same RTT with Q(i). Hence, the
+congestion detection of DCTCP at the sender side is
+Input :
+Output :
+
+Idc = {Q(1), . . . , Q(i), . . .},
+
+pdc
+c (i) = 1 − P {Q( j) ≤ Kdc , ∀ j} .
+
+(4)
+
+Similarly to the TCP Vegas case, we calculated false non-congestion and false congestion rates for DCTCP. As shown
+in Figure 5, the false rate of DCTCP is significantly lower than is that of TCP Vegas, especially the false noncongestion rate, which is critical for incast congestion avoidance.
+6
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+7
+
+As mentioned previously, a major deployment drawback of the DCTCP algorithm is the requirement for ECN
+support and both sender and receiver modifications. On the other hand, deployment of TCP Vegas only modifies
+TCP senders and does not need ECN. However, the poor incast performance of TCP Vegas limits its application
+in datacenter networks. It is desirable to combine the deployment advantage of TCP Vegas and the performance
+advantage of DCTCP in the same algorithm. To achieve this goal, we replace Q in (4) of DCTCP with qm ,
+Input :
+Output :
+
+Idcv = {qm (1), . . . , qm (i)} ,
+
+
+Kdc
+m
+,
+∀
+j
+,
+pdcv
+(i)
+=
+1
+−
+P
+q
+(
+j)
+≤
+c
+M
+
+(5)
+
+where j is in the index set of all qm ( j) in the same window with qm (i). The model is equivalent to the DCTCP detection
+model (4) but replaces the global queue observation Qm with local queue observation qm . The false congestion and
+false non-congestion rates of the model (5) for the datacenter queue samples are plotted in Figure 5 as ‘DC-Vegas
+(DCN)’. The results show that the detection accuracy of the model (5) is very close to DCTCP. This result motivates
+us to design the DC-Vegas algorithm using the model (5) as the congestion detection mechanism.
+4. The DC-Vegas Algorithm
+4.1. Algorithm Description
+In DC-Vegas, when an ACK arrives, the sender first estimates current network queue length q using Eq. (1) and
+then compares q with a threshold Kdcv . When all packets in the same window are acknowledged, DC-Vegas calculates
+Fdcv :=
+
+# o f ACK s with q > Kdcv
+.
+T otal # o f ACK s in a window
+
+(6)
+
+and applies an EMA filter to find αdcv := (1 − g) × αdcv + g × Fdcv , where 0 < g < 1. DC-Vegas uses αdcv to measure
+network congestion level. Obviously, values of Fdcv closer to 1 indicate higher congestion. According to the model
+defined in (5), if we let Fdcv ≈ Prob {q( j) > Kdcv , ∀ j}, the congestion detection mechanism of DC-Vegas in (6) follows
+the model (5).
+DC-Vegas updates its window wdcv in each RTT according to the network congestion level indicated by Fdcv . The
+specific algorithm is
+
+αdcv
+
+
+
+ wdcv − wdcv × 2 , if Fdcv > 0,
+wdcv := 
+
+
+ wdcv + 1,
+if Fdcv = 0.
+
+Thus, when network congestion is at a low level, DC-Vegas reduces its window by a small value; otherwise, the
+window is reduced significantly to alleviate high network congestion. Similarly to the traditional TCP Reno algorithm, DC-Vegas halves its window when a packet loss event is detected. Other parts of the standard TCP algorithm
+framework, including slow start, fast recovery, and fast retransmission, are left unchanged.
+4.2. Analysis
+
+We introduce an approximate model to analyze behaviors of DC-Vegas. The model follows the assumptions of the
+TCP Reno model in [22] and the DCTCP model in [11]. The model assumes N long-term DC-Vegas flows sharing
+a single bottleneck link with bandwidth B and RTT D. As shown in Figure 6, variation of the window w of a TCP
+DC-Vegas flow has a “sawtooth” shape, so we define a period between two w size reductions as a Sawtooth Period
+(STP). Notations used in the model are summarized in Table 1.
+DC-Vegas senders calculate Fdcv for a window of packets. The average Fdcv of S T Pi is
+Fi =
+
+7
+
+Wi
+.
+Yi
+
+(7)
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+8
+
+Packet with ACK qs İ Kdcv
+
+window
+size
+
+Wi
+
+Packet With ACK qs > Kdcv
+
+qi >Kdcv
+
+D ·
+§
+¨1  i ¸ Wi
+2 ¹
+©
+§ Di1 ·
+¨1 
+¸  Wi1
+2 ¹
+©
+
+…...
+
+…...
+
+# of RTT
+Rounds
+1
+
+2
+
+3 …... Li
+STPi
+
+1
+
+2 …...
+STPi+1
+
+Figure 6. Window size variation during a STP
+
+Table 1. Notations of STP
+
+S T Pi
+Wi
+αi
+qi
+Yi
+Li
+
+Definition
+The ith sawtooth period (STP)
+The w size at the end of S T Pi
+The α of S T Pi
+The max queue length of S T Pi
+The number of packets sent in S T Pi
+The RTT round where qi > K in S T Pi
+
+
+
+The window of S T Pi increases by one after each RTT and decreases by a factor 1 − α2i when queue length is greater
+than Kdcv . We therefore have
+L
+i −1 
+X
+
+
+αi−1 
+Wi−1 + k
+2
+k=0
+(8)
+
+
+αi−1
+Li (Li − 1)
+= 1−
+Wi−1 Li +
+.
+2
+2
+In addition, the window size at the end of S T Pi is
+
+αi−1 
+Wi−1 + Li − 1.
+(9)
+Wi = 1 −
+2
+From (7), (8) and (9), expectations of the random variables Y, L, and F form the following equation set:
+
+E[W]
+
+
+
+E[F] = E[α] =
+
+
+
+E[Y]
+
+
+!
+
+
+
+(2 − E[α])E[W] + E[L] − 1
+
+.
+(10)
+E[Y] = E[L]
+
+
+
+2
+
+
+
+
+
+
+E[W]E[α]
+
+
+ E[L] =
++1
+2
+From (10), we obtain
+!
+!
+2
+E[α]
+E[α]
+E[α]2
++2
+.
+(11)
+= E[α]2 1 −
+−
+E[W]
+4
+E[W] 4E[W]
+√
+Assuming that α is small enough, then E[α] ≈ 2/E[W]. Assuming furthermore that the N flows are synchronized,
+which follows the assumptions in [11], then
+Yi =
+
+1−
+
+E[W] =
+
+BD
++ Kdcv .
+N
+8
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+9
+
+Table 2. Comparison of DC-Vegas and DCTCP
+
+E[Q]
+q
+dcv
+Kdcv + 1 − BD+NK
+q 8N
+Kdc
+BD+Kdc
+N +1−
+8N
+
+DC-Vegas
+DCTCP [11]
+
+qOP/OA
+
+BD+NKdcv
+2N
+
+q
+
+BD+Kdc
+2N
+
+Table 3. The RTT measurement granularity requirements
+
+Precision
+1 packet
+K packets
+
+10Gbps
+1.13µs
+23.8µs
+
+1Gbps
+11.3µs
+67.9µs
+
+0.1Gbps
+113µs
+339µs
+
+The expected window size oscillation period (OP) and amplitude (OA) are
+E[W]E[α]
+2
+r
+BD + NKdcv
+1p
+2E[W] =
+≈
+.
+2
+2N
+
+E[OP] = E[OA] =
+
+Moreover, the expected queue length of a DC-Vegas flow is
+E[Y] BD
+−
+≈ Kdcv + 1 −
+E[Q] =
+E[L]
+N
+
+r
+
+BD + NKdcv
+.
+8N
+
+A comparison of DC-Vegas and DCTCP is given in Table 2. As shown in the table, the DC-Vegas algorithm is
+very similar to DCTCP in terms of window variation and queue length. The average queue length, oscillation period,
+and amplitude for the DC-Vegas and DCTCP algorithms will be of identical form if we let Kdc = N × Kdcv , which is
+very reasonable because Kdc of DCTCP is observed by an ECN-enabled switch for a total of N flows, whereas Kdcv of
+DC-Vegas is estimated by each sender. In other words, DC-Vegas therefore can be regarded as a distributed DCTCP.
+On the other hand, DC-Vegas also can be regarded as a higher-precision TCP Vegas algorithm. Through adopting
+a finer granularity and more accurate congestion detection, DC-Vegas becomes more suitable for datacenter networks
+than is traditional TCP Vegas. Moreover, DC-Vegas adopts an AIMD (Additive Increase and Multiplicative Decrease)
+window size adjustment, which has faster network congestion back-off speed than AIAD (Additive Increase Additive
+Decrease) of traditional Vegas. This feature is very important for small-buffer networks such as datacenter networks.
+In summary, DC-Vegas is an optimized hybrid of DCTCP and TCP Vegas.
+4.3. Parameter settings
+The maximum queue length qmax of DC-Vegas is Kdcv + 1. The expected minimum value of the queue occupancy
+sawtooth pattern is given by
+r
+BD + NKdcv
+.
+(12)
+qmin = qmax − OA = Kdcv + 1 −
+2N
+To ensure networks are fully utilized even when there is only
+one DC-Vegas flow in the network, we let Qmin > 0 and
+√
+N = 1; therefore, the setting of Kdcv should be Kdcv > 1+8BD−3
+. For the parameter g, we use the same method as
+4
+√
+DCTCP to compute g in our implementation, that is, g < 1.386/ 2(BD + Kdc ).
+4.4. Granularity requirement of RTT measurement
+Accurate RTT measurement is an important issue for delay-based TCP algorithms. DC-Vegas measures network
+queue length through q = PacketT S ize × (RT T − RT T min ). Therefore, to achieve “one packet” queue length measurement
+precision, RTT measurement precision must satisfy
+G≤
+
+Packet S ize
+.
+T
+9
+
+(13)
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+1
+32 Reno
+2 Reno
+32 Vegas
+2 Vegas
+32 DCV
+2 DCV
+
+0.5
+
+0
+
+2
+
+10
+
+4
+
+10
+RTT (µs)
+
+6
+
+10
+
+(a) CDF of RTT
+
+CDF
+
+CDF
+
+1
+
+0.5
+
+0
+
+10
+
+32 Reno
+2 Reno
+32 Vegas
+2 Vegas
+32 DCV
+2 DCV
+
+−4
+
+−3
+
+−2
+
+10
+10
+10
+Packet Loss Rate
+(b) CDF of PLR
+
+Figure 7. RTT and PLR in the bottleneck
+
+Table 3 lists the RTT measurement precision requirements of several typical networks. The highest precision requirement is 1.13µs for 10Gbps links, which is available for both Linux, for which the RTT measurement precision is 1µs,
+and Windows OS, for which is 100ns [8]. In fact, RTT precision of (13) in DC-Vegas can be further relaxed because
+DC-Vegas only needs to know whether q > K. The actual queue precision requirement is “K packets” but not “one
+packet”. As shown in Table 3, the highest RTT precision requirement for “K packets” is 23.8µs for typical network
+settings, which can be easily achieved by mainstream OSs.
+5. Evaluation on a production datacenter test bed
+We used a subset of the machines in the CNIC datacenter as a test bed to evaluate DC-Vegas. In the test bed, fortyseven machines were connected by a Dell Force10 S50N datacenter switch that does not have ECN. The bandwidth
+between the switch and the machines was 1 Gbps. The OS of the machines was Red Hat Enterprise Linux Server
+release 5.3 with kernel version 2.6.18. The switch and the machines used their default setup settings. The CPU,
+memory and storage space of the machines were not bottlenecks in the experiments. Unless otherwise noted, the
+experiments used the parameter settings listed in section 4.3. We could not include algorithms such as DCTCP due to
+the lack of ECN in the test bed.
+5.1. Basic properties
+We first evaluated the throughput of DC-Vegas on long-term flows when the recommended value of parameter
+Kdcv was used. Two machines in the test bed, one as a sender and the other as a receiver, were used in the experiment. The bandwidth between the sender and receiver was 1 Gbps, and the average propagation delay of the link was
+approximately 50 µs. According to section 4.3, Kdcv = 6 for this network condition. In the experiment, the sender
+was allowed to send data as quickly as it could. The results show that DC-Vegas achieved more than 90% bandwidth
+utilization when K ≥ 5. Moreover, we further tested DC-Vegas under a 10Gbps and 50 µs delay setup by connecting two machines using 10Gbps NICs directly. The recommended parameter is Kdcv = 21 for this condition. The
+experimental results show that DC-Vegas achieved more than 90% bandwidth utilization when K ≥ 16. The results
+indicate that long-term DC-Vegas flows with the recommended Kdcv can fully saturate datacenter network bandwidth.
+The recommended Kdcv is a reasonable setup.
+Next, we tested the influence of DC-Vegas on network bottleneck links. In the experiment, one machine in the
+test bed was used as a receiver and the other machines were used as senders. We let several senders established TCP
+connections to the receiver and sent data as quickly as they could. The end-to-end RTT and the packet loss rate of the
+TCP flows in the bottleneck experiment were sampled for cases with 2 and 32 senders. The cumulative distribution
+function (CDF) of RTT and packet loss for different algorithms are plotted in Figure 7. As shown in Figure 7(a), the
+RT T s of 2 and 32 DC-Vegas flows were stable at approximately 80 µs and 500 µs, respectively, while the Vegas flows
+were stable at approximately 80 µs and 1000 µs. In contrast, RTTs incurred by the Reno flows were two orders of
+magnitude greater than were incurred by both DC-Vegas and TCP Vegas. As shown in Figure 7(b), the packet loss
+rate incurred by DC-Vegas was significantly lower than TCP Reno and Vegas. These results indicate that DC-Vegas
+has the ability to keep bottleneck buffers at a very low occupancy rate.
+10
+
+1
+
+11
+
+1
+Throughput (Gbps)
+
+Throughput (Gbps)
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+0.5
+
+0
+
+10
+
+20
+
+30
+
+0.5
+
+0
+
+40
+
+Number of senders in parallel
+Reno
+
+Vegas
+
+DC−Vegas
+
+10
+
+20
+
+30
+
+40
+
+Number of senders in parallel
+
+1−win
+
+Reno
+
+(a) Total traffic = 1MB
+
+Vegas
+
+DC−Vegas
+
+1−win
+
+(b) Total traffic = 4MB
+
+Figure 8. Incast experiments
+
+CDF
+
+1
+
+0.5
+
+0
+10
+
+2
+
+Throughput (Mbps)
+Reno
+
+Vegas
+
+DC−Vegas
+
+10
+
+3
+
+1−win
+
+Figure 9. All-to-all incast
+
+5.2. Performance in datacenter scenarios
+In this subsection, the incast performance and queuing delay of DC-Vegas in datacenter networks was evaluated.
+Most of the experimental setups in this subsection follow previous datacenter TCP studies [11, 8, 6, 12].
+5.2.1. Incast
+In the incast experiments, several servers in the test bed synchronously and periodically sent small data chunks
+to a receiver. The total amount of data sent by all of the servers in each round was fixed and uniformly divided
+among the servers as in [11, 8] and [6]. Figure 8 shows the results when the total data size was set to 1 MB and 4
+MB; the number of servers varied from 2 to 46. For each data size and each number of servers, the experiment was
+repeated 1000 times. Both the means and the standard deviations of the servers’ aggregate throughput are plotted in
+the figures. As shown in Figure 8, when the number of senders was small and TCP Reno and Vegas did not experience
+incast collapse, the throughput of DC-Vegas was slightly lower. As the number of senders increased, TCP Reno and
+Vegas experienced incast-caused throughput collapse, DC-Vegas still achieved a stable high throughput. On average,
+network utilization achieved by DC-Vegas is much higher than that achieved by the other two algorithms. In addition,
+we test the performance of 1-win TCP, which fixes its window size at 1, as a reference. According to the analysis
+in [23], when the sender number is large, the performance of 1-win TCP can be considered an approximation of the
+TCP performance upper bound in incast scenarios. The results in Figure 8 show that the throughput of DC-Vegas is
+very close to the upper bound approximated by 1-win TCP when the number of senders was greater than 20. These
+experimental results indicate that DC-Vegas is an effective algorithm for TCP incast collapse avoiding.
+An all-to-all incast scenario was used in our experiments to investigate the behavior of DC-Vegas when incast
+congestion occurred simultaneously on multiple switch ports. In the all-to-all experiments, forty-one machines were
+used. Each machine requested 25 KB of data from the remaining 40 machines (totaling 1MB of data) simultaneously,
+resulting in 40 simultaneous incasts. The throughput CDF of experiments repeated 1000 times is shown in Figure 9.
+11
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+12
+
+CDF
+
+1
+
+0.5
+
+0
+
+0
+
+10
+
+10
+
+1
+
+Transmission time (ms)
+Reno
+Vegas
+DC−Vegas
+
+Figure 10. Transmission time of mouse
+
+Table 4. Mean and standard deviation of elephant flows throughput
+
+Mean
+Deviation
+
+Reno
+514 Mbps
+162 Mbps
+
+Vegas
+865 Mbps
+38 Mbps
+
+DC-Vegas
+861 Mbps
+21 Mbps
+
+As shown in the figure, the capacity of the 41 ports was nearly fully utilized for DC-Vegas, while TCP Reno and
+Vegas performed very poorly. 95% and 89% of the TCP Reno and Vegas connections experienced at least one timeout,
+respectively. The corresponding percentage for the DC-Vegas connections was only 0.6%. Moreover, performance
+of 1-win TCP was also tested in the all-to-all incast scenario. The results in Figure 9 show that the performance of
+DC-Vegas is very close to the 1-win TCP.
+5.2.2. Queuing delay
+In datacenter networks, extensive queuing delay incurred by long-term flows may cause severe performance impairment to delaying sensitive small flows of OLDI applications. We used four machines of the test bed, with one
+used as a receiver and the other three as senders, to investigate the interaction between throughput-sensitive long-term
+flows (elephant flows) and delay-sensitive short-term flows (mouse flows) for DC-Vegas in datacenter networks. As
+reported in [11], the 75th percentile of mouse flows coexist with two elephant flows; therefore, we let two elephant
+flows, which sand packets as fast as they can, start from two of the senders, with the other sender establishing a mouse
+connection to transmit 20 KB data blocks to the receiver. Figure 10 shows the CDF for transmission times of 1000
+data blocks. As shown in the figure, the transmission times of DC-Vegas and TCP Vegas were much lower than TCP
+Reno. Table 4 lists the average aggregate throughput of the two elephant flows. As shown in the table, the mouse flow
+for DC-Vegas and TCP Vegas did not affect the throughput of elephant flows. On the contrary, the elephant flows of
+TCP Reno were degraded by the mouse flow. The standard deviation of the elephant flows’ aggregate throughput is
+also given in Table 4. The transmission is more stable with DC-Vegas than with the other algorithms.
+Further experimental results of DC-Vegas queuing delay tests are given in Figures 11 and 12. In these experiments,
+one of the machines was designated as the client, with 40 other machines as servers. A mouse flow and an elephant
+flow were established between each server and the sole client. The client repeatedly downloaded a 100 MB file using
+the elephant flow and a 100 KB/1 MB small file using the mouse flow from each server. The time interval between two
+downloads using elephant flows was 1 sec, and it was 100 ms for mouse flows. We set 5 ms and 50 ms deadlines for
+mouse flow downloading 100 KB and 1 MB files, respectively. The deadline missing rates of different algorithms for
+different fan-in servers are shown in Figure 11. The missed deadline rate is markedly reduced in the DC-Vegas case,
+which could significantly improve the user experience of OLDI applications [2, 12]. Figure 12 plots the aggregated
+throughput of elephant flows for different algorithms. The figure shows that DC-Vegas achieved above-80% network
+capacity, or approximately full utilization (plus the throughput of mouse flows), implying that the improved throughput
+for the mouse flows using DC-Vegas did not come at the cost of the elephant flows.
+12
+
+Missed deadline (%)
+
+Missed deadline (%)
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+40
+20
+0
+
+5 10 15 20 25 30 35 40
+Fan−in servers
+Reno
+
+Vegas
+
+13
+
+40
+20
+0
+
+5 10 15 20 25 30 35 40
+Fan−in servers
+Reno
+
+DC−Vegas
+
+(a) 100KB, 5ms deadline
+
+Vegas
+
+DC−Vegas
+
+(b) 1MB, 50ms deadline
+
+1
+
+0.5
+
+0
+
+Throughput (Gbps)
+
+Throughput (Gbps)
+
+Figure 11. Missed deadline rate of mouse flows
+
+1
+
+0.5
+
+5 10 15 20 25 30 35 40
+Fan−in servers
+Reno Vegas DC−Vegas
+
+0
+
+5 10 15 20 25 30 35 40
+Fan−in servers
+Reno
+
+(a) 100KB
+
+Vegas
+
+DC−Vegas
+
+(b) 1MB
+
+Figure 12. Throughput of elephant flows
+
+5.3. Fairness and convergence
+To investigate fairness and convergence of DC-Vegas in datacenter networks, we tested DC-Vegas in a sequential
+starting/stopping experiment. In the experiments, six hosts in the test bed were used, with one as the receiver and the
+others as senders. TCP flows from the senders to the receiver were started and stopped sequentially at 150-s intervals.
+Figure 13 shows the time series of throughput variations of different algorithms in the sequential starting/stopping
+experiments. As the figures show, DC-Vegas quickly converged to a fair sharing point as flows joined and left. TCP
+Vegas converged to fairness quickly with high-level variations. The fairness and convergence of Reno were much
+worse than were those of the two delay-based algorithms. In datacenter networks, the loss-based TCP Reno algorithm
+introduces many burst packet losses that are very detrimental to fairness and convergence. In contrast, DC-Vegas
+and TCP Vegas do not introduce high queuing delay or packet loss during their data transmissions and therefore can
+achieve improved fairness and convergence. Moreover, low queuing packet length also can improve the fairness and
+1
+
+0.8
+0.6
+0.4
+0.2
+0
+0
+
+300
+
+600
+900
+Time (seconds)
+
+(a) DC-Vegas
+
+1200
+
+1
+
+Flow 1
+Flow 2
+Flow 3
+Flow 4
+Flow 5
+
+0.8
+0.6
+
+Throughput (Gbps)
+
+Flow 1
+Flow 2
+Flow 3
+Flow 4
+Flow 5
+
+Throughput (Gbps)
+
+Throughput (Gbps)
+
+1
+
+0.4
+0.2
+0
+0
+
+300
+
+600
+900
+Time (seconds)
+
+1200
+
+0.6
+0.4
+0.2
+0
+0
+
+(b) TCP Vegas
+Figure 13. Fairness and convergence of sequential starting experiments
+
+13
+
+Flow 1
+Flow 2
+Flow 3
+Flow 4
+Flow 5
+
+0.8
+
+300
+
+600
+900
+Time (seconds)
+
+(c) TCP Reno
+
+1200
+
+1
+Reno
+Vegas
+DC−Vegas
+DCTCP
+
+0.5
+
+0
+
+Throughput (Gbps)
+
+Throughput (Gbps)
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+10 20 40 60 50
+
+Number of senders in parallel
+
+14
+
+10
+Reno
+Vegas
+DC−Vegas
+DCTCP
+
+5
+
+0
+
+5
+
+10
+
+15
+
+20
+
+25
+
+30
+
+40
+
+DC−Vegas
+
+DCTCP
+
+Number of senders in parallel
+
+(a) 1MB, 1Gbps
+
+(b) 10MB, 10Gbps
+
+100
+
+Missed deadline (%)
+
+Missed deadline (%)
+
+Figure 14. Incast experiments over ns-2
+
+50
+0
+
+10
+
+20
+
+30
+
+40
+
+Vegas
+
+DC−Vegas
+
+DCTCP
+
+Number of senders in parallel
+Reno
+
+100
+50
+0
+
+10
+
+20
+
+Number of senders in parallel
+
+(a) 100KB, 5ms deadline, 1Gbps
+
+Reno
+
+Vegas
+
+(b) 1MB, 50ms deadline, 10Gbps
+
+Figure 15. :ow latency experiments over ns-2
+
+convergence of DC-Vegas.
+6. NS-2 Simulation Experiments
+The experiments described in Section 5 were conducted in a real datacenter test bed which does not support
+ECN, so algorithms such as DCTCP could not be deployed. To compare DC-Vegas with state-of-the-art datacenter
+algorithms such as DCTCP, we tested the performance of DC-Vegas using the ns-2 simulator in this section. The ns-2
+code for DCTCP was taken from [24]. In all experiments, the RTT of the link was 50 µs, and the buffer size was equal
+to one-half the network bandwidth delay product (BDP).
+First, DC-Vegas was compared with DCTCP, TCP Vegas and Reno in incast scenarios. Sixty TCP servers synchronously sent a volume of data to a client through a 1 Gbps/10 Gbps link. The total traffic volume size was 1 MB
+for the 1 Gbps link experiments and 10 MB for the 10 Gbps experiments. The experimental results in Figure 14 show
+that DC-Vegas performed comparably to DCTCP and much better than others. Then, for low latency applications, 40
+mouse flows and 40 elephant TCP flows shared a link of 1 Gbps/10 Gbps bandwidth. The mouse flows sent 100 KB
+(for 1 Gbps simulations) or 1 MB (for 10 Gbps) files 1000 times, while the elephant flows sent data as quickly as they
+could. The transmission deadline of the experiment was set at 5 ms for the 1 Gbps experiments and 50 ms for 1 Gbps.
+The rates of missed deadlines are plotted in Figure 15, again showing very similar performances of DC-Vegas and
+DCTCP, both of which were observably better than others. Finally, we evaluated DC-Vegas in the multi-bottleneck
+topology shown in Figure 16, which was used in [11]. There are two bottlenecks in the configuration: the 10 Gbps link
+passed by S1 and S2 flows, and the 1 Gbps switch passed by S2 and S3 flows. Table 5 lists the throughput, fairness,
+and timeout packet loss rate of different algorithms. As shown in the table, the performances of DCTCP and DCVegas were still very similar. The experimental results in ns-2 simulated scenarios indicate that, as a TCP congestion
+control algorithm with very low deployment cost, the performance of DC-Vegas is very close to the state-of-the-art
+Data Center TCP algorithm.
+
+14
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+S3: 10 senders
+
+S1: 10 senders
+
+1Gbps
+switch
+
+15
+
+10Gbps link
+
+1Gbps
+switch
+
+R1
+
+R2: 20 receivers
+
+S2: 20 senders
+
+Figure 16. Multi-bottleneck experiments topology
+
+Table 5. Multi-bottleneck experiments
+
+Throughput (S1 + S2)
+Throughput (S1 + S3)
+Jain’s index (S1, S3)
+Jain’s index (R1, R2)
+TimeOut Rate (S1)
+TimeOut Rate (S2)
+TimeOut Rate (S3)
+
+Reno
+7.43Gbps
+0.67Gbps
+0.778
+0.633
+0.011%
+0.025%
+1.002%
+
+Vegas
+8.87Gbps
+0.81Gbps
+0.923
+0.965
+0.001%
+0.002%
+0.346%
+
+DC-Vegas
+9.51Gbps
+0.95Gbps
+0.925
+0.981
+0%
+0%
+0.002%
+
+DCTCP
+9.88Gbps
+0.92Gbps
+9.922
+0.987
+0%
+0%
+0.003%
+
+7. Related Work
+In recent years, many solutions have been proposed to addresses the challenges of using TCP in data center
+networks [25]. These solutions can be classified into two categories: TCP-based solutions and Non-TCP solutions.
+TCP-based solutions: Fine-grained TCP retransmissions [6] is proposed to reduces the incast penalty of timeouts
+by using microsecond granularity retransmission timers, which can reduce the timeout waiting time when incast
+congestion occurs, but cannot avoid incast congestion and address the long queuing delay problem. Data Center
+TCP (DCTCP) [11] is an ECN-based TCP congestion control algorithm proposed to avoid incast timeout and achieve
+low queuing delay, which achieves very good performance in data center netowrks. ECN* [7] tries to achieve a
+performance comparable with DCTCP by only modifying switch ECN marking strategy. Deadline-aware Data Center
+TCP (D2 TCP) [12] adds deadline awareness to DCTCP using a gamma correction function. L2 DCT [13] introduces
+Least Attained Service (LAS) scheduling into DCTCP to reduce completion times of short flows. DCTCP, ECN*,
+D2 TCP, and L2 DCT make important contributions for data center congestion control, but all require ECN, which
+are not always available in existing production data centers. ICTCP [8] proposes a receiver driven TCP congestion
+control algorithm to avoid incast congestion happened in the last-hop of a TCP session. The ICTCP uses delaybased congestion detection, and only modifies TCP protocol stack on the receiver side. The benefit of DC-Vegas as
+compared with ICTCP is that DC-Vegas can avoid incast congestion happened on any bottleneck link of a networks,
+while ICTCP only works for last hop congestion. C. Lee et al. recommend delay-based congestion detection as a
+future direction for data center congestion control in [4]. Although they did not give any specific algorithms, their
+work is very inspiring.
+Non-TCP solutions: Krevat et al. discuss potential application-level approaches for resolving the incast problem
+in the paper [26]. FQCN avoids incast throughput collapse of TCP using Quantized Congestion Notification (QCN)
+by improving the fairness of multiple flows sharing a bottleneck. HCF proposed a switch-based approach to prevent
+data centers from incast throughput collapse. HULL [3] is a new network congestion control architecture that tradeoff
+a little network bandwidth for ultra-low latency. The design targets of HULL are for ultra-low latency applications
+such as high-frequency trading and RAM-Cloud, which have microsecond-level latency requirements. HULL uses
+phantom queues for congestion detection, ECN-based congestion control, and custom packet pacing hardware to
+achieve this performance. DeTail [9] avoids missed deadline application flows by reducing the flow completion time
+tail. DeTail constructed a cross-layer network stack that involves quick congestion detection at the link layer and
+lower-congestion paths routing at the network layer to achieve its target. The approach used in pFabric [27] is TCP15
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+16
+
+compatible and provides near-optimal performance in terms of completion time for high-priority flows and network
+utilization. pFabric achieve the target by redesigning data center fabric. D3 [2] introduces deadline awareness into data
+center congestion control, and analogously, PDQ [10] introduces preemptive scheduling, which are very important
+contributions for data center congestion control. However, both D3 and PDQ require modifications to the switch and
+are incompatible with TCP, presenting difficulties for deployment in existing data centers.
+Although these TCP/ non-TCP solutions achieved very important contributions for datacenter congestion control,
+when these are deployed in existing production data centers, ECN requirements, modifications to the switch software/hardware, network protocol stacks, and/or application software are unavoidable, leading to high deployment
+cost and complexity.
+8. Conclusions
+In this paper, DC-Vegas, a new delay-based TCP algorithm for datacenter congestion control is proposed. DCVegas can achieve a performance comparable to state-of-the-art datacenter TCP algorithms and requires only minimal
+system modifications, i.e., only the update of TCP senders. Receiver side modifications, ECN support, and/or updates
+to other parts of datacenter networks are unnecessary, which is very valuable for existing production data centers.
+Experiments conducted in a production datacenter test bed as well as ns-2 simulations confirmed the performance
+(including throughput, latency, fairness, and convergence) of the proposed algorithm.
+Acknowledgements
+This work was supported by the National Natural Science Foundation of China (Grant No. 61202426, 61272350),
+the National Science Fund for Distinguished Young Scholars of China (Grant No. 61125102), the State Key Program of National Natural Science of China (Grant No. 61133008), and National High Technology Research and
+Development Program of China (No. 2013AA01A601)
+References
+[1] D. Meisner, C. Sadler, L. Barroso, W. Weber, T. Wenisch, Power management of online data-intensive services, in: Proceeding of the 38th
+annual International Symposium on Computer Architecture, 2011, pp. 319–330.
+[2] C. Wilson, H. Ballani, T. Karagiannis, A. Rowtron, Better never than late: meeting deadlines in datacenter networks, in: Proceedings of ACM
+SIGCOMM 2012, 2011, pp. 50–61.
+[3] M. Alizadeh, A. Kabbani, T. Edsall, B. Prabhakar, A. Vahdat, M. Yasuda, Less is more: trading a little bandwidth for ultra-low latency in the
+data center, in: Proceedings of the 9th USENIX NSDI, 2012, pp. 19–19.
+[4] C. Lee, K. Jang, S. Moon, Reviving delay-based TCP for data centers, in: Proceedings of ACM SIGCOMM 2012, 2012, pp. 111–112.
+[5] Y. Chen, R. Griffith, J. Liu, R. Katz, A. Joseph, Understanding TCP incast throughput collapse in datacenter networks, in: Proceedings of
+ACM WREN 2009, 2009, pp. 73–82.
+[6] V. Vasudevan, A. Phanishayee, H. Shah, E. Krevat, D. Andersen, G. Ganger, G. Gibson, B. Mueller, Safe and effective fine-grained TCP
+retransmissions for datacenter communication, in: Proceedings of ACM SIGCOMM 2009, 2009, pp. 303–314.
+[7] H. Wu, J. Ju, G. Lu, C. Guo, Y. Xiong, Y. Zhang, Tuning ECN for data center networks, in: Proceedings of ACM CoNEXT 2012, 2012, pp.
+25–36.
+[8] H. Wu, Z. Feng, C. Guo, Y. Zhang, ICTCP: Incast congestion control for TCP in data center networks, in: Proceedings of ACM CoNEXT
+2010, 2010, pp. 13–25.
+[9] D. Zats, T. Das, P. Mohan, D. Borthakur, R. Katz, DeTail: reducing the flow completion time tail in datacenter networks, in: Proceedings of
+ACM SIGCOMM 2012, 2012, pp. 139–150.
+[10] C. Hong, M. Caesar, P. Godfrey, Finishing flows quickly with preemptive scheduling, in: Proceedings of ACM SIGCOMM 2012, 2012, pp.
+127–138.
+[11] M. Alizadeh, A. Greenberg, D. Maltz, J. Padhye, P. Patel, B. Prabhakar, S. Sengupta, M. Sridharan, Data Center TCP (DCTCP), in: Proceedings of ACM SIGCOMM 2010, 2010, pp. 63–74.
+[12] B. Vamanan, J. Hasan, T. Vijaykumar, Deadline-aware datacenter TCP (D2 TCP), in: Proceedings of ACM SIGCOMM 2012, 2012, pp.
+115–126.
+[13] A. Munir, I. Qazi, Z. Uzmi, A. Mushtaq, S. Ismail, M. Iqbal, B. Khan, Minimizing flow completion times in data centers, in: Proceedings
+IEEE INFOCOM 2013 (to appear), 2013.
+[14] R. Stewart, M. Tüxen, G. Neville-Neil, An investigation into data center congestion control with ECN, in: Proceedings of BSDCan 2011,
+2011.
+
+16
+
+/ Journal of Network and Computer Applications 00 (2014) 1–17
+
+17
+
+[15] L. S. Brakmo, S. W. O’Malley, L. L. Peterson, TCP Vegas: new techniques for congestion detection and avoidance, in: Proceedings of ACM
+SIGCOMM 2002, 1994, pp. 24–35.
+[16] D. Nagle, D. Serenyi, A. Matthews, The Panasas ActiveScale storage cluster: delivering scalable high bandwidth storage, in: Proceedings of
+the ACM/IEEE conference on Supercomputing 2004, 2004, pp. 53–63.
+[17] M. A. Alrshah, M. Othman, B. Ali, Z. M. Hanapi, Comparative study of high-speed linux {TCP} variants over high-bdp networks, Journal of
+Network and Computer Applications 43 (0) (2014) 66 – 75. doi:http://dx.doi.org/10.1016/j.jnca.2014.04.007.
+URL http://www.sciencedirect.com/science/article/pii/S1084804514000903
+[18] V. Jacobson, Congestion avoidance and control, in: Proceedings of ACM SIGCOMM 1988, 1988, pp. 314–329.
+[19] S. Ha, I. Rhee, L. Xu, CUBIC: a new TCP-friendly high-speed TCP variant, ACM SIGOPS Operating Systems Review 42 (5) (2008) 64–74.
+[20] L. Rabiner, B. Juang, An introduction to hidden markov models, ASSP Magazine, IEEE 3 (1) (1986) 4–16.
+[21] L. R. Welch, Hidden markov models and the baum-welch algorithm, IEEE Information Theory Society Newsletter 53 (4) (2003) 10–13.
+[22] J. Padhye, V. Firoiu, D. Towsley, J. Krusoe, Modeling TCP throughput: A simple model and its empirical validation, in: Proceedings of ACM
+SIGCOMM 1998, 1998, pp. 303–314.
+[23] J. Hwang, J. Yoo, N. Choi, IA-TCP: A rate based incast-avoidance algorithm for tcp in data center networks, in: Proceedings of the 2012
+IEEE International Conference on Communications, 2012.
+[24] A DCTCP implementation for ns-2, http://www.stanford.edu/ alizade/Site/DCTCP.html.
+[25] Congestion control for high-speed wired network: A systematic literature review, Journal of Network and Computer Applications 45 (0)
+(2014) 62 – 78.
+[26] E. Krevat, V. Vasudevan, A. Phanishayee, D. Andersen, G. Ganger, G. Gibson, S. Seshan, On application-level approaches to avoiding TCP
+throughput collapse in cluster-based storage systems, in: Proceedings of the Petascale Data Storage Workshop, Supercomputing 2007, 2007,
+pp. 1–4.
+[27] M. Alizadeh, S. Yang, S. Katti, N. McKeown, B. Prabhakar, S. Shenker, Deconstructing datacenter packet transport, in: Proceedings of ACM
+HotNets 2012, 2012, pp. 133–138.
+Jingyuan Wang received the Ph.D. degree in 2011 from the Department of Computer Science and Technology, Tsinghua University, Beijing,
+China. He is currently an Assistant Professor of School of Computer Science and Engineering, Beihang University, Beijing, China. His research
+interest is multimedia communication, datacenter networks and TCP congestion control.
+Jiangtao Wen received the B.S., M.S., and Ph.D. degrees(with honors), all in electrical engineering, from Tsinghua University, Beijing, China, in
+1992, 1994, and 1996, respectively. From 1996 to 1998, he was a Staff Research Fellow at the University of California, Los Angeles (UCLA), where
+he conducted cutting-edge research on multimedia coding and communications. Many of his inventions there were later adopted by international
+standards such as H.263, MPEG, and H.264. Since 2009, he has been a Professor at the Department of Computer Science and Technology, Tsinghua
+University. He is a fellow of IEEE.
+Chao Li received his BS and PhD degrees in computer science and technology from Beihang University in 1996 and 2005, respectively. Now he is
+an associate professor and MS supervisor in the School of Computer Science and Engineering, Beihang University. His research interests include
+computer network architectures and data vitalization.
+Zhang Xiong received his BS degree from Harbin Engineering University in 1982. He received his MS degree from Beihang University in 1985.
+He is a professor and PhD supervisor in the School of Computer Science and Engineering, Beihang University. He is working on computer vision,
+wireless sensor networks, information security, and data vitalization.
+Yuxing Han received a B.E. in Electrical Engineering at Hong Kong University of Science and Technology (HKUST) in 2006 and obtained
+her Ph.D degree at UCLA in 2011 with research interests in next generation cellular systems, cognitive radio systems, network modeling and
+compressive sensing algorithms. She is currently at TCP Engines, where she is working on next generation network optimization products., where
+she is working on next generation network optimization products.
+
+17
+
+
